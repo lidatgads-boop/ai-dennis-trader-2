@@ -1,10 +1,13 @@
 import os
+import io
+import base64
 import logging
 from telegram import (
     Update,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     InputFile,
+    BotCommand,
 )
 from telegram.ext import (
     Application,
@@ -187,25 +190,25 @@ GLOSSARY = [
 # ─── Keyboards ─────────────────────────────────────────────────────────────────
 def main_menu_keyboard():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("trading lessons", callback_data="lessons")],
-        [InlineKeyboardButton("quiz", callback_data="quiz_start")],
-        [InlineKeyboardButton("questions and answers", callback_data="faq_list")],
-        [InlineKeyboardButton("trader's glossary", callback_data="glossary_list")],
-        [InlineKeyboardButton("contact us", callback_data="contact")],
+        [InlineKeyboardButton("Trading Lessons", callback_data="lessons")],
+        [InlineKeyboardButton("Quiz", callback_data="quiz_start")],
+        [InlineKeyboardButton("Questions and Answers", callback_data="faq_list")],
+        [InlineKeyboardButton("Trader's Glossary", callback_data="glossary_list")],
+        [InlineKeyboardButton("Contact Us", callback_data="contact")],
     ])
 
 
 def back_to_menu_keyboard():
-    return InlineKeyboardMarkup([[InlineKeyboardButton("back to menu", callback_data="menu")]])
+    return InlineKeyboardMarkup([[InlineKeyboardButton("Back to Menu", callback_data="menu")]])
 
 
 # ─── Handlers ──────────────────────────────────────────────────────────────────
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = (
-        "welcome to ai dennis trading\n\n"
-        "this bot will help you learn the foundations of trading — "
+        "Welcome to AI Dennis Trading\n\n"
+        "This bot will help you learn the foundations of trading — "
         "from understanding markets to managing risk like a professional.\n\n"
-        "choose a section below to get started:"
+        "Choose a section below to get started:"
     )
     await update.message.reply_text(text, reply_markup=main_menu_keyboard())
 
@@ -214,8 +217,8 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     text = (
-        "welcome to ai dennis trading\n\n"
-        "choose a section below:"
+        "Welcome to AI Dennis Trading\n\n"
+        "Choose a section below:"
     )
     await query.edit_message_text(text, reply_markup=main_menu_keyboard())
 
@@ -225,21 +228,21 @@ async def lessons_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("lesson 1 — introduction to trading", callback_data="pdf_1")],
-        [InlineKeyboardButton("lesson 2 — technical analysis", callback_data="pdf_2")],
-        [InlineKeyboardButton("lesson 3 — risk management", callback_data="pdf_3")],
-        [InlineKeyboardButton("back to menu", callback_data="menu")],
+        [InlineKeyboardButton("Lesson 1 — Introduction to Trading", callback_data="pdf_1")],
+        [InlineKeyboardButton("Lesson 2 — Technical Analysis", callback_data="pdf_2")],
+        [InlineKeyboardButton("Lesson 3 — Risk Management", callback_data="pdf_3")],
+        [InlineKeyboardButton("Back to Menu", callback_data="menu")],
     ])
     await query.edit_message_text(
-        "trading lessons\n\nselect a lesson to download it as a pdf:",
+        "Trading Lessons\n\nSelect a lesson to download it as a PDF:",
         reply_markup=keyboard,
     )
 
 
 PDF_FILES = {
-    "pdf_1": ("pdfs/lesson1_introduction_to_trading.pdf", "lesson 1: introduction to trading"),
-    "pdf_2": ("pdfs/lesson2_technical_analysis.pdf", "lesson 2: technical analysis"),
-    "pdf_3": ("pdfs/lesson3_risk_management.pdf", "lesson 3: risk management"),
+    "pdf_1": ("pdfs/lesson1_introduction_to_trading.pdf", "Lesson 1: Introduction to Trading"),
+    "pdf_2": ("pdfs/lesson2_technical_analysis.pdf", "Lesson 2: Technical Analysis"),
+    "pdf_3": ("pdfs/lesson3_risk_management.pdf", "Lesson 3: Risk Management"),
 }
 
 
@@ -250,17 +253,43 @@ async def send_pdf_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if key not in PDF_FILES:
         return
     filepath, caption = PDF_FILES[key]
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    full_path = os.path.join(base_dir, filepath)
-    await query.message.reply_document(
-        document=InputFile(full_path),
-        caption=caption,
-    )
+
+    # Try multiple possible base directories to find the file
+    candidates = [
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), filepath),
+        os.path.join(os.getcwd(), filepath),
+        os.path.join("/app", filepath),
+        filepath,
+    ]
+
+    full_path = None
+    for candidate in candidates:
+        logger.info(f"Trying PDF path: {candidate} — exists: {os.path.exists(candidate)}")
+        if os.path.exists(candidate) and os.path.getsize(candidate) > 100:
+            full_path = candidate
+            break
+
+    if not full_path:
+        logger.error(f"PDF not found. Tried: {candidates}")
+        await query.message.reply_text(
+            "Sorry, the file could not be found on the server. Please contact support."
+        )
+        return
+
+    filename = os.path.basename(full_path)
+    logger.info(f"Sending PDF: {full_path} ({os.path.getsize(full_path)} bytes)")
+
+    with open(full_path, "rb") as f:
+        await query.message.reply_document(
+            document=f,
+            filename=filename,
+            caption=caption,
+        )
     await query.message.reply_text(
-        "you can go back to lessons or return to the main menu:",
+        "You can go back to lessons or return to the main menu:",
         reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("back to lessons", callback_data="lessons")],
-            [InlineKeyboardButton("back to menu", callback_data="menu")],
+            [InlineKeyboardButton("Back to Lessons", callback_data="lessons")],
+            [InlineKeyboardButton("Back to Menu", callback_data="menu")],
         ]),
     )
 
@@ -280,7 +309,7 @@ async def send_quiz_question(message, context, edit=False):
     q = QUIZ[idx]
     total = len(QUIZ)
     text = (
-        f"question {idx + 1} of {total}\n\n"
+        f"Question {idx + 1} of {total}\n\n"
         f"{q['question']}"
     )
     keyboard = InlineKeyboardMarkup([
@@ -305,9 +334,9 @@ async def quiz_answer_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     if chosen == correct:
         score += 1
         context.user_data["quiz_score"] = score
-        result_line = "correct"
+        result_line = "Correct!"
     else:
-        result_line = f"not quite. the correct answer was: {q['options'][correct]}"
+        result_line = f"Not quite. The correct answer was: {q['options'][correct]}"
 
     explanation = q["explanation"]
     feedback = f"{result_line}\n\n{explanation}"
@@ -317,7 +346,7 @@ async def quiz_answer_callback(update: Update, context: ContextTypes.DEFAULT_TYP
 
     if idx < len(QUIZ):
         keyboard = InlineKeyboardMarkup(
-            [[InlineKeyboardButton("next question", callback_data="quiz_next")]]
+            [[InlineKeyboardButton("Next Question", callback_data="quiz_next")]]
         )
         await query.edit_message_text(feedback, reply_markup=keyboard)
         return QUIZ_QUESTION
@@ -325,23 +354,23 @@ async def quiz_answer_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         total = len(QUIZ)
         pct = int((score / total) * 100)
         if pct == 100:
-            verdict = "perfect score. excellent work."
+            verdict = "Perfect score. Excellent work!"
         elif pct >= 70:
-            verdict = "good result. keep studying and you will master this."
+            verdict = "Good result. Keep studying and you will master this."
         elif pct >= 40:
-            verdict = "a decent start. review the lessons and try again."
+            verdict = "A decent start. Review the lessons and try again."
         else:
-            verdict = "there is room to improve. go through the lessons and give it another try."
+            verdict = "There is room to improve. Go through the lessons and give it another try."
 
         summary = (
             f"{feedback}\n\n"
-            f"quiz complete\n"
-            f"your score: {score} out of {total} ({pct}%)\n\n"
+            f"Quiz complete!\n"
+            f"Your score: {score} out of {total} ({pct}%)\n\n"
             f"{verdict}"
         )
         keyboard = InlineKeyboardMarkup([
-            [InlineKeyboardButton("try again", callback_data="quiz_start")],
-            [InlineKeyboardButton("back to menu", callback_data="menu")],
+            [InlineKeyboardButton("Try Again", callback_data="quiz_start")],
+            [InlineKeyboardButton("Back to Menu", callback_data="menu")],
         ])
         await query.edit_message_text(summary, reply_markup=keyboard)
         return ConversationHandler.END
@@ -361,10 +390,10 @@ async def faq_list_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     keyboard = InlineKeyboardMarkup(
         [[InlineKeyboardButton(f"{i + 1}. {item['q']}", callback_data=f"faq_{i}")]
          for i, item in enumerate(FAQ)]
-        + [[InlineKeyboardButton("back to menu", callback_data="menu")]]
+        + [[InlineKeyboardButton("Back to Menu", callback_data="menu")]]
     )
     await query.edit_message_text(
-        "questions and answers\n\nselect a question to see the answer:",
+        "Questions and Answers\n\nSelect a question to see the answer:",
         reply_markup=keyboard,
     )
 
@@ -376,8 +405,8 @@ async def faq_item_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     item = FAQ[idx]
     text = f"{item['q']}\n\n{item['a']}"
     keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("back to questions", callback_data="faq_list")],
-        [InlineKeyboardButton("back to menu", callback_data="menu")],
+        [InlineKeyboardButton("Back to Questions", callback_data="faq_list")],
+        [InlineKeyboardButton("Back to Menu", callback_data="menu")],
     ])
     await query.edit_message_text(text, reply_markup=keyboard)
 
@@ -389,10 +418,10 @@ async def glossary_list_callback(update: Update, context: ContextTypes.DEFAULT_T
     keyboard = InlineKeyboardMarkup(
         [[InlineKeyboardButton(term, callback_data=f"gloss_{i}")]
          for i, (term, _) in enumerate(GLOSSARY)]
-        + [[InlineKeyboardButton("back to menu", callback_data="menu")]]
+        + [[InlineKeyboardButton("Back to Menu", callback_data="menu")]]
     )
     await query.edit_message_text(
-        "trader's glossary\n\nselect a term to see its definition:",
+        "Trader's Glossary\n\nSelect a term to see its definition:",
         reply_markup=keyboard,
     )
 
@@ -404,8 +433,8 @@ async def glossary_item_callback(update: Update, context: ContextTypes.DEFAULT_T
     term, definition = GLOSSARY[idx]
     text = f"{term}\n\n{definition}"
     keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("back to glossary", callback_data="glossary_list")],
-        [InlineKeyboardButton("back to menu", callback_data="menu")],
+        [InlineKeyboardButton("Back to Glossary", callback_data="glossary_list")],
+        [InlineKeyboardButton("Back to Menu", callback_data="menu")],
     ])
     await query.edit_message_text(text, reply_markup=keyboard)
 
@@ -415,11 +444,86 @@ async def contact_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     text = (
-        "contact us\n\n"
-        f"for questions, mentorship, or partnership inquiries, reach out via telegram: {CONTACT_USERNAME}\n\n"
-        "we are here to help you grow as a trader."
+        "Contact Us\n\n"
+        f"For questions, mentorship, or partnership inquiries, reach out via Telegram: {CONTACT_USERNAME}\n\n"
+        "We are here to help you grow as a trader."
     )
     await query.edit_message_text(text, reply_markup=back_to_menu_keyboard())
+
+
+# ─── Command handlers for bot menu ────────────────────────────────────────────
+async def cmd_lessons(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("Lesson 1 — Introduction to Trading", callback_data="pdf_1")],
+        [InlineKeyboardButton("Lesson 2 — Technical Analysis", callback_data="pdf_2")],
+        [InlineKeyboardButton("Lesson 3 — Risk Management", callback_data="pdf_3")],
+        [InlineKeyboardButton("Back to Menu", callback_data="menu")],
+    ])
+    await update.message.reply_text(
+        "Trading Lessons\n\nSelect a lesson to download it as a PDF:",
+        reply_markup=keyboard,
+    )
+
+
+async def cmd_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data["quiz_index"] = 0
+    context.user_data["quiz_score"] = 0
+    await send_quiz_question(update.message, context, edit=False)
+    return QUIZ_QUESTION
+
+
+async def cmd_faq(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    keyboard = InlineKeyboardMarkup(
+        [[InlineKeyboardButton(f"{i + 1}. {item['q']}", callback_data=f"faq_{i}")]
+         for i, item in enumerate(FAQ)]
+        + [[InlineKeyboardButton("Back to Menu", callback_data="menu")]]
+    )
+    await update.message.reply_text(
+        "Questions and Answers\n\nSelect a question to see the answer:",
+        reply_markup=keyboard,
+    )
+
+
+async def cmd_glossary(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    keyboard = InlineKeyboardMarkup(
+        [[InlineKeyboardButton(term, callback_data=f"gloss_{i}")]
+         for i, (term, _) in enumerate(GLOSSARY)]
+        + [[InlineKeyboardButton("Back to Menu", callback_data="menu")]]
+    )
+    await update.message.reply_text(
+        "Trader's Glossary\n\nSelect a term to see its definition:",
+        reply_markup=keyboard,
+    )
+
+
+async def cmd_contact(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    text = (
+        "Contact Us\n\n"
+        f"For questions, mentorship, or partnership inquiries, reach out via Telegram: {CONTACT_USERNAME}\n\n"
+        "We are here to help you grow as a trader."
+    )
+    await update.message.reply_text(text, reply_markup=back_to_menu_keyboard())
+
+
+async def cmd_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "Welcome to AI Dennis Trading\n\nChoose a section below:",
+        reply_markup=main_menu_keyboard(),
+    )
+
+
+# ─── Register bot commands in Telegram UI ─────────────────────────────────────
+async def post_init(application):
+    commands = [
+        BotCommand("start", "Start the bot"),
+        BotCommand("menu", "Show main menu"),
+        BotCommand("lessons", "Trading lessons (PDF)"),
+        BotCommand("quiz", "Test your knowledge"),
+        BotCommand("faq", "Questions and answers"),
+        BotCommand("glossary", "Trader's glossary"),
+        BotCommand("contact", "Contact the mentor"),
+    ]
+    await application.bot.set_my_commands(commands)
 
 
 # ─── Application setup ────────────────────────────────────────────────────────
@@ -427,10 +531,13 @@ def main():
     if not TOKEN:
         raise ValueError("BOT_TOKEN environment variable is not set.")
 
-    app = Application.builder().token(TOKEN).build()
+    app = Application.builder().token(TOKEN).post_init(post_init).build()
 
     quiz_conv = ConversationHandler(
-        entry_points=[CallbackQueryHandler(quiz_start_callback, pattern="^quiz_start$")],
+        entry_points=[
+            CallbackQueryHandler(quiz_start_callback, pattern="^quiz_start$"),
+            CommandHandler("quiz", cmd_quiz),
+        ],
         states={
             QUIZ_QUESTION: [
                 CallbackQueryHandler(quiz_answer_callback, pattern="^quiz_ans_"),
@@ -442,6 +549,11 @@ def main():
     )
 
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("menu", cmd_menu))
+    app.add_handler(CommandHandler("lessons", cmd_lessons))
+    app.add_handler(CommandHandler("faq", cmd_faq))
+    app.add_handler(CommandHandler("glossary", cmd_glossary))
+    app.add_handler(CommandHandler("contact", cmd_contact))
     app.add_handler(quiz_conv)
     app.add_handler(CallbackQueryHandler(menu_callback, pattern="^menu$"))
     app.add_handler(CallbackQueryHandler(lessons_callback, pattern="^lessons$"))
