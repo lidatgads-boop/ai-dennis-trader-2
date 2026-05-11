@@ -205,7 +205,7 @@ def back_to_menu_keyboard():
 # ─── Handlers ──────────────────────────────────────────────────────────────────
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = (
-        "Welcome to AI Dennis Trading\n\n"
+        "Welcome to AI Trade Mentor\n\n"
         "This bot will help you learn the foundations of trading — "
         "from understanding markets to managing risk like a professional.\n\n"
         "Choose a section below to get started:"
@@ -217,7 +217,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     text = (
-        "Welcome to AI Dennis Trading\n\n"
+        "Welcome to AI Trade Mentor\n\n"
         "Choose a section below:"
     )
     await query.edit_message_text(text, reply_markup=main_menu_keyboard())
